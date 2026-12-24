@@ -1,0 +1,10 @@
+# Changelog
+
+## 0.1.0 — 2026-12-24
+
+- Decode base64 / base64url `PAYMENT-REQUIRED` and `PAYMENT-SIGNATURE` headers, including header lines and JSON files.
+- Validate Kite x402 v2 challenge requirements: scheme, network, canonical amount, Kite settlement asset, payTo, timeout, and EIP-712 domain hints.
+- Validate EIP-3009 payment authorizations in the x402 v2 layout and the flat Kite demo layout.
+- Recover the EIP-712 signer with the Kite token domain and compare it with `authorization.from`.
+- Check validity windows, canonical low-s signatures, and compare payments with challenge requirements.
+- CLI with human and JSON output and documented exit codes.

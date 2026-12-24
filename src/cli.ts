@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
+import { inspectChallengeHeader, inspectChallengeObject, type ChallengeReport } from './challenge.js';
+import { inspectAuthorizationHeader, inspectAuthorizationObject, type AuthorizationReport } from './authorization.js';
+import { isPlainObject } from './codec.js';
+import type { Finding } from './findings.js';
+
+const USAGE = `kite-x402-authcheck — offline checks for Kite x402 challenges and payment authorizations
+
+Usage:
+  kite-x402-authcheck challenge <header|file|-> [--accept <index>] [--json]
+  kite-x402-authcheck payment <header|file|-> [--challenge <header|file|->] [--at <unix>] [--json]
+  kite-x402-authcheck networks [--json]
+
+Inputs may be a base64 header value, a "PAYMENT-REQUIRED: ..." line, a path to a
+file holding either, or "-" to read stdin. Nothing is sent to the network.
+
+Exit codes: 0 = no errors, 1 = errors found, 2 = usage error.
+`;
+
+interface Args {
+  command?: string;
+  positional: string[];
+  flags: Map<string, string | true>;
+}
+
+function parseArgs(argv: string[]): Args {
+  const flags = new Map<string, string | true>();
+  const positional: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg.startsWith('--')) {
+      const [rawName, inline] = arg.slice(2).split('=', 2);
+      const name = rawName ?? '';
+      if (inline !== undefined) flags.set(name, inline);
+      else if ((name === 'accept' || name === 'challenge' || name === 'at') && argv[i + 1] !== undefined) flags.set(name, argv[++i]!);
+      else flags.set(name, true);
+    } else positional.push(arg);
+  }
+  return { command: positional.shift(), positional, flags };
+}
+
+function readInput(source: string): string {
+  if (source === '-') return readFileSync(0, 'utf8');
+  try {
+    return readFileSync(source, 'utf8');
+  } catch {
+    return source;
+  }
+}
+
+/** JSON files may hold the decoded object directly; otherwise treat as a header. */
+function asObject(text: string): unknown | undefined {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('{')) return undefined;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return undefined;
+  }
+}
+
+function printFindings(findings: Finding[]): void {
+  if (findings.length === 0) {
+    console.log('  no problems found');
+    return;
+  }
+  for (const f of findings) {
+    console.log(`  [${f.severity}] ${f.code}${f.path ? ' (' + f.path + ')' : ''}: ${f.message}`);
+  }
+}
+
+function printChallenge(report: ChallengeReport): void {
+  console.log(`Challenge: ${report.ok ? 'OK' : 'PROBLEMS FOUND'}`);
+  const req = report.requirements;
+  if (req) {
+    console.log(`  option:   accepts[${report.acceptIndex}]`);
+    console.log(`  network:  ${req.network}${report.kiteNetwork ? ' (' + report.kiteNetwork + ')' : ''}`);
+    console.log(`  asset:    ${req.asset}`);
+    console.log(`  amount:   ${req.amount}${report.amountFormatted ? ' = ' + report.amountFormatted : ''}`);
+    console.log(`  payTo:    ${req.payTo}`);
+  }
+  printFindings(report.findings);
+}
+
+function printPayment(report: AuthorizationReport): void {
+  console.log(`Payment authorization: ${report.ok ? 'OK' : 'PROBLEMS FOUND'}`);
+  if (report.layout) console.log(`  layout:   ${report.layout}`);
+  if (report.network) console.log(`  network:  ${report.network}`);
+  if (report.authorization) {
+    const a = report.authorization;
+    console.log(`  from:     ${a.from}`);
+    console.log(`  to:       ${a.to}`);
+    console.log(`  value:    ${a.value}${report.amountFormatted ? ' = ' + report.amountFormatted : ''}`);
+    console.log(`  window:   ${a.validAfter} .. ${a.validBefore}`);
+    console.log(`  nonce:    ${a.nonce}`);
+  }
+  if (report.recoveredSigner) console.log(`  signer:   ${report.recoveredSigner}`);
+  printFindings(report.findings);
+}
+
+export async function main(argv: string[]): Promise<number> {
+  const args = parseArgs(argv);
+  const json = args.flags.get('json') === true;
+  if (!args.command || args.command === 'help' || args.flags.has('help') || args.command === '--help') {
+    process.stdout.write(USAGE);
+    return args.command ? 0 : 2;
+  }
+
+  if (args.command === 'networks') {
+    const { KITE_NETWORKS } = await import('./networks.js');
+    if (json) console.log(JSON.stringify(KITE_NETWORKS, null, 2));
+    else for (const n of KITE_NETWORKS) {
+      console.log(`${n.network} (${n.name}): ${n.asset.symbol}, ${n.asset.decimals} decimals, asset ${n.asset.address}, EIP-712 "${n.asset.eip712.name}" v${n.asset.eip712.version}`);
+    }
+    return 0;
+  }
+
+  const source = args.positional[0];
+  if ((args.command !== 'challenge' && args.command !== 'payment') || source === undefined) {
+    process.stderr.write(USAGE);
+    return 2;
+  }
+  const text = readInput(source);
+
+  if (args.command === 'challenge') {
+    let acceptIndex: number | undefined;
+    const rawIndex = args.flags.get('accept');
+    if (rawIndex !== undefined) {
+      acceptIndex = Number(rawIndex);
+      if (typeof rawIndex !== 'string' || !/^\d+$/.test(rawIndex)) {
+        process.stderr.write('--accept must be a non-negative integer\n');
+        return 2;
+      }
+    }
+    const obj = asObject(text);
+    const report = obj !== undefined ? inspectChallengeObject(obj, { acceptIndex }) : inspectChallengeHeader(text, { acceptIndex });
+    if (json) console.log(JSON.stringify(report, null, 2));
+    else printChallenge(report);
+    return report.ok ? 0 : 1;
+  }
+
+  let requirements;
+  const challengeSource = args.flags.get('challenge');
+  if (challengeSource !== undefined) {
+    if (typeof challengeSource !== 'string') {
+      process.stderr.write('--challenge needs a header value or file\n');
+      return 2;
+    }
+    const cText = readInput(challengeSource);
+    const cObj = asObject(cText);
+    const challenge = cObj !== undefined ? inspectChallengeObject(cObj) : inspectChallengeHeader(cText);
+    if (!challenge.requirements) {
+      if (json) console.log(JSON.stringify({ ok: false, challenge }, null, 2));
+      else printChallenge(challenge);
+      return 1;
+    }
+    requirements = challenge.requirements;
+  }
+  let now: number | undefined;
+  const at = args.flags.get('at');
+  if (at !== undefined) {
+    if (typeof at !== 'string' || !/^\d+$/.test(at)) {
+      process.stderr.write('--at must be unix seconds\n');
+      return 2;
+    }
+    now = Number(at);
+  }
+  const options = { ...(requirements ? { requirements } : {}), ...(now !== undefined ? { now } : {}) };
+  const obj = asObject(text);
+  const report = isPlainObject(obj) || obj !== undefined
+    ? await inspectAuthorizationObject(obj, options)
+    : await inspectAuthorizationHeader(text, options);
+  if (json) console.log(JSON.stringify(report, null, 2));
+  else printPayment(report);
+  return report.ok ? 0 : 1;
+}
+
+const invokedDirectly = process.argv[1] !== undefined && /cli\.(ts|js)$/.test(process.argv[1]);
+if (invokedDirectly) {
+  main(process.argv.slice(2)).then(
+    (code) => { process.exitCode = code; },
+    (error) => {
+      process.stderr.write('Unexpected error: ' + (error instanceof Error ? error.message : String(error)) + '\n');
+      process.exitCode = 2;
+    },
+  );
+}

@@ -1,0 +1,35 @@
+{
+  "name": "kite-x402-authcheck",
+  "version": "0.1.0",
+  "description": "Offline checks for Kite x402 payment challenges and EIP-3009 payment authorizations",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "tsc -p . && tsx --test test/*.test.ts"
+  },
+  "keywords": [],
+  "author": "Yue Zhang",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "viem": "^2.58.15"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  },
+  "types": "dist/index.d.ts",
+  "bin": {
+    "kite-x402-authcheck": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ]
+}
