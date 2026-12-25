@@ -2,14 +2,16 @@
 import { readFileSync } from 'node:fs';
 import { inspectChallengeHeader, inspectChallengeObject, type ChallengeReport } from './challenge.js';
 import { inspectAuthorizationHeader, inspectAuthorizationObject, type AuthorizationReport } from './authorization.js';
+import { inspectSettlementHeader, inspectSettlementObject, settlementPaymentRef, type SettlementReport } from './settlement.js';
 import { isPlainObject } from './codec.js';
 import type { Finding } from './findings.js';
 
-const USAGE = `kite-x402-authcheck — offline checks for Kite x402 challenges and payment authorizations
+const USAGE = `kite-x402-authcheck — offline checks for Kite x402 challenges, payment authorizations, and settlement responses
 
 Usage:
   kite-x402-authcheck challenge <header|file|-> [--accept <index>] [--json]
   kite-x402-authcheck payment <header|file|-> [--challenge <header|file|->] [--at <unix>] [--json]
+  kite-x402-authcheck settlement <header|file|-> [--payment <header|file|->] [--json]
   kite-x402-authcheck networks [--json]
 
 Inputs may be a base64 header value, a "PAYMENT-REQUIRED: ..." line, a path to a
@@ -33,7 +35,7 @@ function parseArgs(argv: string[]): Args {
       const [rawName, inline] = arg.slice(2).split('=', 2);
       const name = rawName ?? '';
       if (inline !== undefined) flags.set(name, inline);
-      else if ((name === 'accept' || name === 'challenge' || name === 'at') && argv[i + 1] !== undefined) flags.set(name, argv[++i]!);
+      else if ((name === 'accept' || name === 'challenge' || name === 'at' || name === 'payment') && argv[i + 1] !== undefined) flags.set(name, argv[++i]!);
       else flags.set(name, true);
     } else positional.push(arg);
   }
@@ -83,6 +85,17 @@ function printChallenge(report: ChallengeReport): void {
   printFindings(report.findings);
 }
 
+function printSettlement(report: SettlementReport): void {
+  console.log(`Settlement response: ${report.ok ? 'OK' : 'PROBLEMS FOUND'}`);
+  if (report.success !== undefined) console.log(`  success:  ${report.success}`);
+  if (report.network) console.log(`  network:  ${report.network}`);
+  if (report.transaction !== undefined) console.log(`  tx:       ${report.transaction || '(none broadcast)'}`);
+  if (report.payer) console.log(`  payer:    ${report.payer}`);
+  if (report.amount) console.log(`  amount:   ${report.amount}`);
+  if (report.errorReason) console.log(`  reason:   ${report.errorReason}`);
+  printFindings(report.findings);
+}
+
 function printPayment(report: AuthorizationReport): void {
   console.log(`Payment authorization: ${report.ok ? 'OK' : 'PROBLEMS FOUND'}`);
   if (report.layout) console.log(`  layout:   ${report.layout}`);
@@ -114,6 +127,40 @@ export async function main(argv: string[]): Promise<number> {
       console.log(`${n.network} (${n.name}): ${n.asset.symbol}, ${n.asset.decimals} decimals, asset ${n.asset.address}, EIP-712 "${n.asset.eip712.name}" v${n.asset.eip712.version}`);
     }
     return 0;
+  }
+
+  if (args.command === 'settlement') {
+    const settlementSource = args.positional[0];
+    if (settlementSource === undefined) {
+      process.stderr.write(USAGE);
+      return 2;
+    }
+    let paymentRef;
+    const paymentSource = args.flags.get('payment');
+    if (paymentSource !== undefined) {
+      if (typeof paymentSource !== 'string') {
+        process.stderr.write('--payment needs a header value or file\n');
+        return 2;
+      }
+      const pText = readInput(paymentSource);
+      const pObj = asObject(pText);
+      const payment = pObj !== undefined
+        ? await inspectAuthorizationObject(pObj)
+        : await inspectAuthorizationHeader(pText);
+      if (!payment.authorization) {
+        if (json) console.log(JSON.stringify({ ok: false, payment }, null, 2));
+        else printPayment(payment);
+        return 1;
+      }
+      paymentRef = settlementPaymentRef(payment);
+    }
+    const sText = readInput(settlementSource);
+    const sObj = asObject(sText);
+    const options = paymentRef ? { payment: paymentRef } : {};
+    const report = sObj !== undefined ? inspectSettlementObject(sObj, options) : inspectSettlementHeader(sText, options);
+    if (json) console.log(JSON.stringify(report, null, 2));
+    else printSettlement(report);
+    return report.ok ? 0 : 1;
   }
 
   const source = args.positional[0];

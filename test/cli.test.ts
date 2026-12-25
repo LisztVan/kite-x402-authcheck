@@ -56,3 +56,34 @@ test('usage errors exit 2 and networks lists both Kite chains', () => {
   assert.match(networks.stdout, /eip155:2366/);
   assert.match(networks.stdout, /eip155:2368/);
 });
+
+test('settlement command accepts a successful response and compares it with a payment', async () => {
+  const { encodeHeaderJson } = await import('../src/codec.js');
+  const { payer, signedPayment } = await import('./fixtures.js');
+  const response = encodeHeaderJson({
+    success: true,
+    transaction: '0x' + '11'.repeat(32),
+    network: KITE_TESTNET.network,
+    payer: payer.address,
+    amount: '1000000000000000',
+  });
+  const ok = run(['settlement', response]);
+  assert.equal(ok.code, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /Settlement response: OK/);
+
+  const payment = await signedPayment();
+  const compared = run(['settlement', 'PAYMENT-RESPONSE: ' + response, '--payment', payment.header]);
+  assert.equal(compared.code, 0, compared.stdout + compared.stderr);
+
+  const failed = encodeHeaderJson({
+    success: false,
+    errorReason: 'insufficient_funds',
+    transaction: '',
+    network: KITE_TESTNET.network,
+  });
+  const bad = run(['settlement', failed, '--json']);
+  assert.equal(bad.code, 1);
+  const report = JSON.parse(bad.stdout);
+  assert.equal(report.ok, false);
+  assert.ok(report.findings.some((f: { code: string }) => f.code === 'SETTLEMENT_FAILED'));
+});

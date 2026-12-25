@@ -6,3 +6,5 @@ export { inspectAuthorizationHeader, inspectAuthorizationObject, EIP3009_TYPES }
 export type { AuthorizationReport, AuthorizationOptions, PayloadLayout } from './authorization.js';
 export { decodeHeaderJson, encodeHeaderJson } from './codec.js';
 export type { Finding, Severity } from './findings.js';
+export { inspectSettlementHeader, inspectSettlementObject, settlementPaymentRef } from './settlement.js';
+export type { SettlementReport, SettlementOptions, SettlementPaymentRef } from './settlement.js';

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-12-25
+
+- Decode and validate x402 v2 PAYMENT-RESPONSE settlement results: success flag, transaction hash, CAIP-2 Kite network, payer, and settled amount.
+- Distinguish a failed settlement with no broadcast hash from settlement_pending, which must carry the broadcast hash.
+- Compare a settlement response with the payment authorization it settles (payer, network, and amount).
+- Add the settlement CLI command with human and JSON output.
+
+
 ## 0.1.0 — 2026-12-24
 
 - Decode base64 / base64url `PAYMENT-REQUIRED` and `PAYMENT-SIGNATURE` headers, including header lines and JSON files.

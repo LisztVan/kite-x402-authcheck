@@ -43,6 +43,9 @@ node dist/cli.js challenge "<base64 PAYMENT-REQUIRED>"
 # Inspect a signed payment, optionally comparing it with the challenge it answers
 node dist/cli.js payment "<base64 PAYMENT-SIGNATURE>" --challenge "<base64 PAYMENT-REQUIRED>"
 
+# Inspect a settlement response, optionally comparing it with the payment it settles
+node dist/cli.js settlement "<base64 PAYMENT-RESPONSE>" --payment "<base64 PAYMENT-SIGNATURE>"
+
 # Machine-readable output
 node dist/cli.js payment payment.txt --json
 
@@ -68,7 +71,7 @@ Payment authorization: PROBLEMS FOUND
   [error] RECIPIENT_MISMATCH (payload.authorization.to): authorization pays 0x3333...3333, but requirements payTo is 0x2222...2222
 ```
 
-## Checks (Day 1)
+## Checks
 
 | Area | Codes |
 | --- | --- |
@@ -76,11 +79,12 @@ Payment authorization: PROBLEMS FOUND
 | Challenge | `UNSUPPORTED_VERSION`, `NO_ACCEPTS`, `UNSUPPORTED_SCHEME`, `NOT_KITE_NETWORK`, `NETWORK_ALIAS`, `INVALID_AMOUNT`, `ZERO_AMOUNT`, `INVALID_ASSET`, `ASSET_MISMATCH`, `INVALID_PAY_TO`, `ZERO_PAY_TO`, `INVALID_TIMEOUT`, `MISSING_EIP712_DOMAIN`, `EIP712_NAME_MISMATCH`, `EIP712_VERSION_MISMATCH`, `KITE_OPTION_NOT_FIRST`, `ACCEPT_INDEX_RANGE` |
 | Payment authorization | `MISSING_ACCEPTED`, `MISSING_PAYLOAD`, `MISSING_AUTHORIZATION`, `UNSUPPORTED_TRANSFER_METHOD`, `FLAT_LAYOUT`, `INVALID_FROM`, `INVALID_TO`, `INVALID_VALUE`, `INVALID_VALID_AFTER`, `INVALID_VALID_BEFORE`, `INVALID_NONCE`, `NOT_YET_VALID`, `EXPIRED`, `EMPTY_VALIDITY_WINDOW`, `INVALID_SIGNATURE`, `INVALID_SIGNATURE_R`, `INVALID_SIGNATURE_S`, `INVALID_SIGNATURE_V`, `HIGH_S_SIGNATURE`, `SIGNER_MISMATCH`, `RECOVERY_FAILED` |
 | Payment vs. requirements | `NETWORK_MISMATCH`, `RECIPIENT_MISMATCH`, `VALUE_MISMATCH`, `VALIDITY_EXCEEDS_TIMEOUT`, `ACCEPTED_DIFFERS_FROM_CHALLENGE` |
+| Settlement response | `INVALID_SUCCESS`, `SETTLEMENT_FAILED`, `SETTLEMENT_PENDING`, `INVALID_ERROR_REASON`, `INVALID_ERROR_MESSAGE`, `SUCCESS_WITH_ERROR_REASON`, `FAILURE_WITHOUT_REASON`, `MISSING_TRANSACTION`, `INVALID_TRANSACTION`, `EMPTY_TRANSACTION`, `PENDING_WITHOUT_TRANSACTION`, `MISSING_NETWORK`, `INVALID_NETWORK`, `EMPTY_NETWORK`, `INVALID_PAYER`, `INVALID_AMOUNT`, `INVALID_EXTENSIONS`, `PAYER_MISMATCH`, `NETWORK_MISMATCH`, `AMOUNT_MISMATCH` |
 
 ## Library
 
 ```ts
-import { inspectChallengeHeader, inspectAuthorizationHeader } from 'kite-x402-authcheck';
+import { inspectChallengeHeader, inspectAuthorizationHeader, inspectSettlementHeader } from 'kite-x402-authcheck';
 
 const challenge = inspectChallengeHeader(paymentRequiredHeader);
 const payment = await inspectAuthorizationHeader(paymentSignatureHeader, {
