@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 2026-12-26
+
+- Add an end-to-end flow check across a PAYMENT-REQUIRED challenge, a PAYMENT-SIGNATURE authorization, and a PAYMENT-RESPONSE settlement.
+- Compare the settlement network and amount with the challenge, which the pairwise settlement check does not do.
+- Report SETTLED_INVALID_PAYMENT when a settlement claims success for an authorization that fails offline checks.
+- Add the flow CLI command with human and JSON output.
+
 ## 0.2.0 — 2026-12-25
 
 - Decode and validate x402 v2 PAYMENT-RESPONSE settlement results: success flag, transaction hash, CAIP-2 Kite network, payer, and settled amount.

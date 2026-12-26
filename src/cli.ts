@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { inspectChallengeHeader, inspectChallengeObject, type ChallengeReport } from './challenge.js';
 import { inspectAuthorizationHeader, inspectAuthorizationObject, type AuthorizationReport } from './authorization.js';
 import { inspectSettlementHeader, inspectSettlementObject, settlementPaymentRef, type SettlementReport } from './settlement.js';
+import { inspectFlow, type FlowReport } from './flow.js';
 import { isPlainObject } from './codec.js';
 import type { Finding } from './findings.js';
 
@@ -12,6 +13,7 @@ Usage:
   kite-x402-authcheck challenge <header|file|-> [--accept <index>] [--json]
   kite-x402-authcheck payment <header|file|-> [--challenge <header|file|->] [--at <unix>] [--json]
   kite-x402-authcheck settlement <header|file|-> [--payment <header|file|->] [--json]
+  kite-x402-authcheck flow --challenge <header|file|-> --payment <header|file|-> --settlement <header|file|-> [--accept <index>] [--at <unix>] [--json]
   kite-x402-authcheck networks [--json]
 
 Inputs may be a base64 header value, a "PAYMENT-REQUIRED: ..." line, a path to a
@@ -35,7 +37,7 @@ function parseArgs(argv: string[]): Args {
       const [rawName, inline] = arg.slice(2).split('=', 2);
       const name = rawName ?? '';
       if (inline !== undefined) flags.set(name, inline);
-      else if ((name === 'accept' || name === 'challenge' || name === 'at' || name === 'payment') && argv[i + 1] !== undefined) flags.set(name, argv[++i]!);
+      else if ((name === 'accept' || name === 'challenge' || name === 'at' || name === 'payment' || name === 'settlement') && argv[i + 1] !== undefined) flags.set(name, argv[++i]!);
       else flags.set(name, true);
     } else positional.push(arg);
   }
@@ -96,6 +98,30 @@ function printSettlement(report: SettlementReport): void {
   printFindings(report.findings);
 }
 
+
+function printFlow(report: FlowReport): void {
+  console.log(`Payment flow: ${report.ok ? 'OK' : 'PROBLEMS FOUND'}`);
+  console.log(`  challenge:  ${report.challenge.ok ? 'OK' : 'PROBLEMS FOUND'}`);
+  console.log(`  payment:    ${report.payment.ok ? 'OK' : 'PROBLEMS FOUND'}`);
+  console.log(`  settlement: ${report.settlement.ok ? 'OK' : 'PROBLEMS FOUND'}`);
+  if (report.findings.length > 0) {
+    console.log('  cross-stage:');
+    for (const f of report.findings) {
+      console.log(`    [${f.severity}] ${f.code}${f.path ? ' (' + f.path + ')' : ''}: ${f.message}`);
+    }
+  }
+  const stageFindings = [
+    ...report.challenge.findings,
+    ...report.payment.findings,
+    ...report.settlement.findings,
+  ];
+  if (stageFindings.length === 0 && report.findings.length === 0) console.log('  no problems found');
+  else if (stageFindings.length > 0) {
+    console.log('  stage findings:');
+    printFindings(stageFindings);
+  }
+}
+
 function printPayment(report: AuthorizationReport): void {
   console.log(`Payment authorization: ${report.ok ? 'OK' : 'PROBLEMS FOUND'}`);
   if (report.layout) console.log(`  layout:   ${report.layout}`);
@@ -127,6 +153,49 @@ export async function main(argv: string[]): Promise<number> {
       console.log(`${n.network} (${n.name}): ${n.asset.symbol}, ${n.asset.decimals} decimals, asset ${n.asset.address}, EIP-712 "${n.asset.eip712.name}" v${n.asset.eip712.version}`);
     }
     return 0;
+  }
+
+
+  if (args.command === 'flow') {
+    const challengeSource = args.flags.get('challenge');
+    const paymentSource = args.flags.get('payment');
+    const settlementSource = args.flags.get('settlement');
+    if (typeof challengeSource !== 'string' || typeof paymentSource !== 'string' || typeof settlementSource !== 'string') {
+      process.stderr.write('flow needs --challenge, --payment, and --settlement\n');
+      return 2;
+    }
+    let acceptIndex: number | undefined;
+    const accept = args.flags.get('accept');
+    if (accept !== undefined) {
+      if (typeof accept !== 'string' || !/^\d+$/.test(accept)) {
+        process.stderr.write('--accept must be a non-negative integer\n');
+        return 2;
+      }
+      acceptIndex = Number(accept);
+    }
+    let now: number | undefined;
+    const at = args.flags.get('at');
+    if (at !== undefined) {
+      if (typeof at !== 'string' || !/^\d+$/.test(at)) {
+        process.stderr.write('--at must be unix seconds\n');
+        return 2;
+      }
+      now = Number(at);
+    }
+    const report = await inspectFlow(
+      {
+        challenge: readInput(challengeSource),
+        payment: readInput(paymentSource),
+        settlement: readInput(settlementSource),
+      },
+      {
+        ...(acceptIndex !== undefined ? { acceptIndex } : {}),
+        ...(now !== undefined ? { now } : {}),
+      },
+    );
+    if (json) console.log(JSON.stringify(report, null, 2));
+    else printFlow(report);
+    return report.ok ? 0 : 1;
   }
 
   if (args.command === 'settlement') {
