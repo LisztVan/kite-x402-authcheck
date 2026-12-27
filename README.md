@@ -49,6 +49,9 @@ node dist/cli.js settlement "<base64 PAYMENT-RESPONSE>" --payment "<base64 PAYME
 # Inspect one payment attempt end to end: challenge, authorization, and settlement
 node dist/cli.js flow --challenge "<base64 PAYMENT-REQUIRED>" --payment "<base64 PAYMENT-SIGNATURE>" --settlement "<base64 PAYMENT-RESPONSE>"
 
+# Inspect several payment attempts and flag a reused EIP-3009 nonce
+node dist/cli.js batch attempts.json
+
 # Machine-readable output
 node dist/cli.js payment payment.txt --json
 
@@ -84,6 +87,7 @@ Payment authorization: PROBLEMS FOUND
 | Payment vs. requirements | `NETWORK_MISMATCH`, `RECIPIENT_MISMATCH`, `VALUE_MISMATCH`, `VALIDITY_EXCEEDS_TIMEOUT`, `ACCEPTED_DIFFERS_FROM_CHALLENGE` |
 | Settlement response | `INVALID_SUCCESS`, `SETTLEMENT_FAILED`, `SETTLEMENT_PENDING`, `INVALID_ERROR_REASON`, `INVALID_ERROR_MESSAGE`, `SUCCESS_WITH_ERROR_REASON`, `FAILURE_WITHOUT_REASON`, `MISSING_TRANSACTION`, `INVALID_TRANSACTION`, `EMPTY_TRANSACTION`, `PENDING_WITHOUT_TRANSACTION`, `MISSING_NETWORK`, `INVALID_NETWORK`, `EMPTY_NETWORK`, `INVALID_PAYER`, `INVALID_AMOUNT`, `INVALID_EXTENSIONS`, `PAYER_MISMATCH`, `NETWORK_MISMATCH`, `AMOUNT_MISMATCH` |
 | End-to-end flow | `SETTLEMENT_CHALLENGE_NETWORK_MISMATCH`, `SETTLEMENT_CHALLENGE_AMOUNT_MISMATCH`, `SETTLED_INVALID_PAYMENT`, `SETTLED_INVALID_CHALLENGE` |
+| Batch attempts | `BATCH_NOT_ARRAY`, `BATCH_EMPTY`, `BATCH_ATTEMPT_INVALID`, `DUPLICATE_NONCE` |
 
 ## Library
 

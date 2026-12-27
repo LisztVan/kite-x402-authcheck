@@ -10,3 +10,5 @@ export { inspectSettlementHeader, inspectSettlementObject, settlementPaymentRef 
 export type { SettlementReport, SettlementOptions, SettlementPaymentRef } from './settlement.js';
 export { inspectFlow } from './flow.js';
 export type { FlowReport, FlowInput, FlowOptions } from './flow.js';
+export { inspectBatch } from './batch.js';
+export type { BatchReport, BatchAttemptReport, BatchAttemptInput } from './batch.js';

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-12-27
+
+- Add a batch check for several challenge, payment, and settlement attempts.
+- Report DUPLICATE_NONCE when the same payer reuses an EIP-3009 nonce across attempts on the same network.
+- Add the batch CLI command with human and JSON output.
+
 ## 0.3.0 — 2026-12-26
 
 - Add an end-to-end flow check across a PAYMENT-REQUIRED challenge, a PAYMENT-SIGNATURE authorization, and a PAYMENT-RESPONSE settlement.

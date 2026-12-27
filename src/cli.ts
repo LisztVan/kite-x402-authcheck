@@ -4,6 +4,7 @@ import { inspectChallengeHeader, inspectChallengeObject, type ChallengeReport } 
 import { inspectAuthorizationHeader, inspectAuthorizationObject, type AuthorizationReport } from './authorization.js';
 import { inspectSettlementHeader, inspectSettlementObject, settlementPaymentRef, type SettlementReport } from './settlement.js';
 import { inspectFlow, type FlowReport } from './flow.js';
+import { inspectBatch, type BatchReport } from './batch.js';
 import { isPlainObject } from './codec.js';
 import type { Finding } from './findings.js';
 
@@ -14,6 +15,7 @@ Usage:
   kite-x402-authcheck payment <header|file|-> [--challenge <header|file|->] [--at <unix>] [--json]
   kite-x402-authcheck settlement <header|file|-> [--payment <header|file|->] [--json]
   kite-x402-authcheck flow --challenge <header|file|-> --payment <header|file|-> --settlement <header|file|-> [--accept <index>] [--at <unix>] [--json]
+  kite-x402-authcheck batch <file|-> [--at <unix>] [--json]
   kite-x402-authcheck networks [--json]
 
 Inputs may be a base64 header value, a "PAYMENT-REQUIRED: ..." line, a path to a
@@ -138,6 +140,34 @@ function printPayment(report: AuthorizationReport): void {
   printFindings(report.findings);
 }
 
+
+function printBatch(report: BatchReport): void {
+  console.log(`Payment batch: ${report.ok ? 'OK' : 'PROBLEMS FOUND'}`);
+  console.log(`  attempts: ${report.attemptCount}`);
+  console.log(`  failed:   ${report.failedCount}`);
+  for (const f of report.findings) {
+    console.log(`  [${f.severity}] ${f.code}${f.path ? ' (' + f.path + ')' : ''}: ${f.message}`);
+  }
+  for (const attempt of report.attempts) {
+    const label = attempt.id ? attempt.id : String(attempt.index);
+    console.log(`  [${attempt.ok ? 'OK' : 'PROBLEMS FOUND'}] ${label}`);
+    for (const f of attempt.findings) {
+      console.log(`    [${f.severity}] ${f.code}${f.path ? ' (' + f.path + ')' : ''}: ${f.message}`);
+    }
+    if (!attempt.flow.ok) {
+      const stage = [
+        ...attempt.flow.findings,
+        ...attempt.flow.challenge.findings,
+        ...attempt.flow.payment.findings,
+        ...attempt.flow.settlement.findings,
+      ];
+      for (const f of stage) {
+        console.log(`    [${f.severity}] ${f.code}${f.path ? ' (' + f.path + ')' : ''}: ${f.message}`);
+      }
+    }
+  }
+}
+
 export async function main(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
   const json = args.flags.get('json') === true;
@@ -155,6 +185,35 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
+
+
+  if (args.command === 'batch') {
+    const source = args.positional[0];
+    if (source === undefined) {
+      process.stderr.write('batch needs a JSON file or - for stdin\n');
+      return 2;
+    }
+    let now: number | undefined;
+    const at = args.flags.get('at');
+    if (at !== undefined) {
+      if (typeof at !== 'string' || !/^\d+$/.test(at)) {
+        process.stderr.write('--at must be unix seconds\n');
+        return 2;
+      }
+      now = Number(at);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readInput(source));
+    } catch {
+      process.stderr.write('batch input must be valid JSON\n');
+      return 2;
+    }
+    const report = await inspectBatch(parsed, now !== undefined ? { now } : {});
+    if (json) console.log(JSON.stringify(report, null, 2));
+    else printBatch(report);
+    return report.ok ? 0 : 1;
+  }
 
   if (args.command === 'flow') {
     const challengeSource = args.flags.get('challenge');
