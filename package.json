@@ -1,6 +1,6 @@
 {
   "name": "kite-x402-authcheck",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Offline checks for Kite x402 payment challenges and EIP-3009 payment authorizations",
   "main": "dist/index.js",
   "scripts": {

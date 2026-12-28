@@ -106,6 +106,40 @@ function checkRequirements(req: Record<string, unknown>, path: string, out: Find
   return kite;
 }
 
+
+function checkResource(payload: Record<string, unknown>, out: Findings): void {
+  const resource = payload.resource;
+  if (resource === undefined) {
+    out.error('MISSING_RESOURCE', 'resource is required and must name the paid URL', 'resource');
+    return;
+  }
+  if (!isPlainObject(resource)) {
+    out.error('INVALID_RESOURCE', 'resource must be an object with a url', 'resource');
+    return;
+  }
+  if (resource.url === undefined) {
+    out.error('MISSING_RESOURCE_URL', 'resource.url is required', 'resource.url');
+  } else if (typeof resource.url !== 'string' || resource.url.trim() === '') {
+    out.error('INVALID_RESOURCE_URL', 'resource.url must be an absolute http or https URL', 'resource.url');
+  } else {
+    let parsed: URL | undefined;
+    try {
+      parsed = new URL(resource.url);
+    } catch {
+      parsed = undefined;
+    }
+    if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) {
+      out.error('INVALID_RESOURCE_URL', 'resource.url must be an absolute http or https URL, got ' + JSON.stringify(resource.url), 'resource.url');
+    }
+  }
+  if (resource.description !== undefined && typeof resource.description !== 'string') {
+    out.error('INVALID_RESOURCE_DESCRIPTION', 'resource.description must be a string when present', 'resource.description');
+  }
+  if (resource.mimeType !== undefined && typeof resource.mimeType !== 'string') {
+    out.error('INVALID_RESOURCE_MIME_TYPE', 'resource.mimeType must be a string when present', 'resource.mimeType');
+  }
+}
+
 /** Inspects a decoded PAYMENT-REQUIRED (PaymentRequired) JSON object. */
 export function inspectChallengeObject(payload: unknown, options: ChallengeOptions = {}): ChallengeReport {
   const out = new Findings();
@@ -117,6 +151,7 @@ export function inspectChallengeObject(payload: unknown, options: ChallengeOptio
   if (version !== 2) {
     out.error('UNSUPPORTED_VERSION', `x402Version must be 2, got ${JSON.stringify(version)}`, 'x402Version');
   }
+  checkResource(payload, out);
   const accepts = payload.accepts;
   if (!Array.isArray(accepts) || accepts.length === 0) {
     out.error('NO_ACCEPTS', 'accepts must be a non-empty array', 'accepts');

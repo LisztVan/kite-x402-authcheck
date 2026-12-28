@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 — 2026-12-28
+
+- Validate the x402 v2 challenge resource: require resource.url and reject non-http(s) URLs.
+- Report INVALID_RESOURCE_DESCRIPTION and INVALID_RESOURCE_MIME_TYPE when those optional fields are not strings.
+
 ## 0.4.0 — 2026-12-27
 
 - Add a batch check for several challenge, payment, and settlement attempts.
