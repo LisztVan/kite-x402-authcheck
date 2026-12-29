@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 — 2026-12-29
+
+- Validate x402 extensions on the challenge and payment headers, matching the settlement check.
+- Report INVALID_EXTENSIONS when extensions is present but not an object, and INVALID_EXTENSION_VALUE as a warning when an extension value is not an object.
+
 ## 0.5.0 — 2026-12-28
 
 - Validate the x402 v2 challenge resource: require resource.url and reject non-http(s) URLs.

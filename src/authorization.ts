@@ -1,6 +1,6 @@
 import { recoverTypedDataAddress, type Hex } from 'viem';
 import { decodeHeaderJson, DecodeError, isPlainObject } from './codec.js';
-import { Findings, type Finding } from './findings.js';
+import { checkExtensions, Findings, type Finding } from './findings.js';
 import { findKiteNetwork, sameAddress, type KiteNetwork } from './networks.js';
 import { formatUnits, isAddress, isUintString, type PaymentRequirements } from './challenge.js';
 
@@ -92,6 +92,8 @@ export async function inspectAuthorizationObject(payload: unknown, options: Auth
   if (payload.x402Version !== 2) {
     out.error('UNSUPPORTED_VERSION', `x402Version must be 2, got ${JSON.stringify(payload.x402Version)}`, 'x402Version');
   }
+
+  checkExtensions(payload.extensions, out);
 
   let layout: PayloadLayout;
   let network: unknown;

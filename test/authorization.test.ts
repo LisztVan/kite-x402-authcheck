@@ -84,3 +84,31 @@ test('malformed payment headers fail cleanly', async () => {
   assert.ok(codes(await inspectAuthorizationObject({ x402Version: 2, accepted: {}, payload: {} })).includes('MISSING_AUTHORIZATION'));
   assert.ok(codes(await inspectAuthorizationHeader(encodeHeaderJson([1, 2]))).includes('NOT_OBJECT'));
 });
+
+test('a payment extensions object with object values passes', async () => {
+  const { payload } = await signedPayment();
+  const report = await inspectAuthorizationObject(
+    { ...payload, extensions: { 'eip2612-gas-sponsoring': { info: {} } } }, { now: NOW });
+  assert.equal(report.ok, true, JSON.stringify(report.findings));
+  assert.ok(!codes(report).includes('INVALID_EXTENSIONS'));
+  assert.ok(!codes(report).includes('INVALID_EXTENSION_VALUE'));
+});
+
+test('payment extensions must be an object, not an array or null', async () => {
+  const { payload } = await signedPayment();
+  for (const extensions of [[], null, 'x']) {
+    const report = await inspectAuthorizationObject({ ...payload, extensions }, { now: NOW });
+    assert.equal(report.ok, false, JSON.stringify(extensions));
+    assert.ok(codes(report).includes('INVALID_EXTENSIONS'), JSON.stringify(extensions));
+  }
+});
+
+test('a non-object payment extension value is a warning, not an error', async () => {
+  const { payload } = await signedPayment();
+  const report = await inspectAuthorizationObject(
+    { ...payload, extensions: { custom: 1 } }, { now: NOW });
+  assert.equal(report.ok, true, JSON.stringify(report.findings));
+  const finding = report.findings.find((f) => f.code === 'INVALID_EXTENSION_VALUE');
+  assert.equal(finding?.severity, 'warning');
+  assert.equal(finding?.path, 'extensions.custom');
+});

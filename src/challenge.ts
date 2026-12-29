@@ -1,5 +1,5 @@
 import { decodeHeaderJson, DecodeError, isPlainObject } from './codec.js';
-import { Findings, type Finding } from './findings.js';
+import { checkExtensions, Findings, type Finding } from './findings.js';
 import { findKiteNetwork, sameAddress, type KiteNetwork } from './networks.js';
 
 export interface PaymentRequirements {
@@ -152,6 +152,7 @@ export function inspectChallengeObject(payload: unknown, options: ChallengeOptio
     out.error('UNSUPPORTED_VERSION', `x402Version must be 2, got ${JSON.stringify(version)}`, 'x402Version');
   }
   checkResource(payload, out);
+  checkExtensions(payload.extensions, out);
   const accepts = payload.accepts;
   if (!Array.isArray(accepts) || accepts.length === 0) {
     out.error('NO_ACCEPTS', 'accepts must be a non-empty array', 'accepts');

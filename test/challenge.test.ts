@@ -66,3 +66,27 @@ test('formatUnits is exact for 18-decimal amounts', () => {
   assert.equal(formatUnits(123456789012345678901n, 18), '123.456789012345678901');
   assert.equal(formatUnits(0n, 6, 'USDC.e'), '0 USDC.e');
 });
+
+test('a challenge extensions object with object values passes', () => {
+  const c = { ...challenge(KITE_TESTNET), extensions: { 'eip2612-gas-sponsoring': { info: {} } } };
+  const report = inspectChallengeObject(c);
+  assert.equal(report.ok, true, JSON.stringify(report.findings));
+  assert.ok(!codes(report).includes('INVALID_EXTENSIONS'));
+  assert.ok(!codes(report).includes('INVALID_EXTENSION_VALUE'));
+});
+
+test('challenge extensions must be an object, not an array or null', () => {
+  for (const extensions of [[], null, 'x']) {
+    const report = inspectChallengeObject({ ...challenge(KITE_TESTNET), extensions });
+    assert.equal(report.ok, false, JSON.stringify(extensions));
+    assert.ok(codes(report).includes('INVALID_EXTENSIONS'), JSON.stringify(extensions));
+  }
+});
+
+test('a non-object challenge extension value is a warning, not an error', () => {
+  const report = inspectChallengeObject({ ...challenge(KITE_TESTNET), extensions: { custom: 'enabled' } });
+  assert.equal(report.ok, true, JSON.stringify(report.findings));
+  const finding = report.findings.find((f) => f.code === 'INVALID_EXTENSION_VALUE');
+  assert.equal(finding?.severity, 'warning');
+  assert.equal(finding?.path, 'extensions.custom');
+});
