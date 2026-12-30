@@ -1,6 +1,8 @@
+import { isUintString } from './challenge.js';
 import { isPlainObject } from './codec.js';
 import { inspectFlow, type FlowOptions, type FlowReport } from './flow.js';
 import type { Finding } from './findings.js';
+import { findKiteNetwork } from './networks.js';
 
 export interface BatchAttemptInput {
   id?: string;
@@ -17,12 +19,78 @@ export interface BatchAttemptReport {
   flow: FlowReport;
 }
 
+/** Totals for the attempts that share one network and settlement asset. */
+export interface BatchTotal {
+  /** Canonical CAIP-2 network id when the challenge names a Kite network. */
+  network: string;
+  asset: string;
+  attemptCount: number;
+  okCount: number;
+  failedCount: number;
+  /** Sum of the challenge amounts, in token base units, as a decimal string. */
+  totalAmount: string;
+}
+
+export interface BatchSummary {
+  okCount: number;
+  failedCount: number;
+  /**
+   * Attempts whose challenge carried no usable network, asset, and amount,
+   * so they are counted above but appear in no entry of `totals`.
+   */
+  unclassifiedCount: number;
+  /** Per network+asset totals, sorted by network then asset. */
+  totals: BatchTotal[];
+}
+
 export interface BatchReport {
   ok: boolean;
   attemptCount: number;
   failedCount: number;
+  summary: BatchSummary;
   findings: Finding[];
   attempts: BatchAttemptReport[];
+}
+
+function summarize(attempts: BatchAttemptReport[]): BatchSummary {
+  const groups = new Map<string, BatchTotal & { sum: bigint }>();
+  let unclassifiedCount = 0;
+
+  for (const attempt of attempts) {
+    const requirements = attempt.flow.challenge.requirements;
+    const network = requirements
+      ? findKiteNetwork(requirements.network)?.network ??
+        (typeof requirements.network === 'string' && requirements.network !== '' ? requirements.network : undefined)
+      : undefined;
+    const asset = requirements && typeof requirements.asset === 'string' && requirements.asset !== ''
+      ? requirements.asset
+      : undefined;
+    if (!requirements || !network || !asset || !isUintString(requirements.amount)) {
+      unclassifiedCount++;
+      continue;
+    }
+    const key = network + ':' + asset.toLowerCase();
+    let group = groups.get(key);
+    if (!group) {
+      group = { network, asset, attemptCount: 0, okCount: 0, failedCount: 0, totalAmount: '0', sum: 0n };
+      groups.set(key, group);
+    }
+    group.attemptCount++;
+    if (attempt.ok) group.okCount++;
+    else group.failedCount++;
+    group.sum += BigInt(requirements.amount);
+  }
+
+  const totals = [...groups.values()]
+    .sort((a, b) => a.network.localeCompare(b.network) || a.asset.toLowerCase().localeCompare(b.asset.toLowerCase()))
+    .map(({ sum, ...total }) => ({ ...total, totalAmount: sum.toString() }));
+
+  return {
+    okCount: attempts.filter((attempt) => attempt.ok).length,
+    failedCount: attempts.filter((attempt) => !attempt.ok).length,
+    unclassifiedCount,
+    totals,
+  };
 }
 
 function attemptLabel(index: number, id: string | undefined): string {
@@ -55,6 +123,7 @@ export async function inspectBatch(input: unknown, options: FlowOptions = {}): P
       ok: false,
       attemptCount: 0,
       failedCount: 0,
+      summary: summarize([]),
       findings: [{
         severity: 'error',
         code: 'BATCH_NOT_ARRAY',
@@ -69,6 +138,7 @@ export async function inspectBatch(input: unknown, options: FlowOptions = {}): P
       ok: false,
       attemptCount: 0,
       failedCount: 0,
+      summary: summarize([]),
       findings: [{
         severity: 'error',
         code: 'BATCH_EMPTY',
@@ -146,6 +216,7 @@ export async function inspectBatch(input: unknown, options: FlowOptions = {}): P
     ok: failedCount === 0 && findings.every((finding) => finding.severity !== 'error'),
     attemptCount: attempts.length,
     failedCount,
+    summary: summarize(attempts),
     findings,
     attempts,
   };

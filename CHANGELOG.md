@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — 2026-12-30
+
+- Add a batch summary: ok/failed counts plus per network+asset totals of the challenge amounts in base units.
+- Attempts without a usable network, asset, and amount are counted as unclassified instead of entering a total.
+- Print the summary in the batch CLI output; it is also part of the JSON report.
+
 ## 0.6.0 — 2026-12-29
 
 - Validate x402 extensions on the challenge and payment headers, matching the settlement check.

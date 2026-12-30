@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EIP3009_TYPES } from '../src/authorization.js';
 import { inspectBatch } from '../src/batch.js';
-import { KITE_TESTNET } from '../src/networks.js';
+import { KITE_MAINNET, KITE_TESTNET } from '../src/networks.js';
 import { challenge, NOW, payer, MERCHANT, signedPayment } from './fixtures.js';
 
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
@@ -120,4 +120,87 @@ test('batch CLI reports duplicate nonces and exits 1', async () => {
   const parsed = JSON.parse(result.stdout);
   assert.equal(parsed.ok, false);
   assert.equal(parsed.findings[0].code, 'DUPLICATE_NONCE');
+});
+
+test('batch summary totals amounts per network and asset', async () => {
+  const first = await paymentWithNonce('0x' + 'ab'.repeat(32));
+  const second = await paymentWithNonce('0x' + 'cd'.repeat(32));
+  const mainnet = await signedPayment({ chain: KITE_MAINNET });
+  const report = await inspectBatch([
+    { id: 'one', challenge: challenge(), payment: first, settlement: settlement() },
+    { id: 'two', challenge: challenge(), payment: second, settlement: settlement() },
+    {
+      id: 'main',
+      challenge: challenge(KITE_MAINNET),
+      payment: mainnet.payload,
+      settlement: settlement({ network: KITE_MAINNET.network, amount: '1000' }),
+    },
+  ], { now: NOW });
+  assert.equal(report.ok, true, JSON.stringify(report, null, 2));
+  assert.deepEqual(report.summary, {
+    okCount: 3,
+    failedCount: 0,
+    unclassifiedCount: 0,
+    totals: [
+      {
+        network: KITE_MAINNET.network,
+        asset: KITE_MAINNET.asset.address,
+        attemptCount: 1,
+        okCount: 1,
+        failedCount: 0,
+        totalAmount: '1000',
+      },
+      {
+        network: KITE_TESTNET.network,
+        asset: KITE_TESTNET.asset.address,
+        attemptCount: 2,
+        okCount: 2,
+        failedCount: 0,
+        totalAmount: '2000000000000000',
+      },
+    ],
+  });
+});
+
+test('batch summary counts failures and unclassified attempts', async () => {
+  const payment = await signedPayment();
+  const report = await inspectBatch([
+    { id: 'original', challenge: challenge(), payment: payment.payload, settlement: settlement() },
+    { id: 'replay', challenge: challenge(), payment: payment.payload, settlement: settlement() },
+    { id: 'broken' },
+  ], { now: NOW });
+  assert.equal(report.summary.okCount, 1);
+  assert.equal(report.summary.failedCount, 2);
+  assert.equal(report.summary.unclassifiedCount, 1);
+  assert.deepEqual(report.summary.totals, [{
+    network: KITE_TESTNET.network,
+    asset: KITE_TESTNET.asset.address,
+    attemptCount: 2,
+    okCount: 1,
+    failedCount: 1,
+    totalAmount: '2000000000000000',
+  }]);
+
+  const empty = await inspectBatch([]);
+  assert.deepEqual(empty.summary, { okCount: 0, failedCount: 0, unclassifiedCount: 0, totals: [] });
+});
+
+test('batch CLI prints the summary totals', async () => {
+  const first = await paymentWithNonce('0x' + 'ab'.repeat(32));
+  const second = await paymentWithNonce('0x' + 'cd'.repeat(32));
+  const dir = mkdtempSync(join(tmpdir(), 'authcheck-batch-'));
+  const file = join(dir, 'batch.json');
+  writeFileSync(file, JSON.stringify([
+    { id: 'a', challenge: challenge(), payment: first, settlement: settlement() },
+    { id: 'b', challenge: challenge(), payment: second, settlement: settlement() },
+  ]));
+  const human = run(['batch', file, '--at', String(NOW)]);
+  assert.equal(human.code, 0, human.stderr + human.stdout);
+  assert.match(human.stdout, /attempts: 2 \(2 ok, 0 failed\)/);
+  assert.match(
+    human.stdout,
+    new RegExp(`total ${KITE_TESTNET.network} ${KITE_TESTNET.asset.address}: 2000000000000000 base units across 2 attempt\\(s\\)`),
+  );
+  const json = run(['batch', file, '--at', String(NOW), '--json']);
+  assert.equal(JSON.parse(json.stdout).summary.totals[0].totalAmount, '2000000000000000');
 });

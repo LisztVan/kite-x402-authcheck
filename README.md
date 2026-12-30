@@ -49,7 +49,7 @@ node dist/cli.js settlement "<base64 PAYMENT-RESPONSE>" --payment "<base64 PAYME
 # Inspect one payment attempt end to end: challenge, authorization, and settlement
 node dist/cli.js flow --challenge "<base64 PAYMENT-REQUIRED>" --payment "<base64 PAYMENT-SIGNATURE>" --settlement "<base64 PAYMENT-RESPONSE>"
 
-# Inspect several payment attempts and flag a reused EIP-3009 nonce
+# Inspect several payment attempts, flag a reused EIP-3009 nonce, and total amounts per network+asset
 node dist/cli.js batch attempts.json
 
 # Machine-readable output

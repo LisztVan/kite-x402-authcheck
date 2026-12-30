@@ -143,8 +143,16 @@ function printPayment(report: AuthorizationReport): void {
 
 function printBatch(report: BatchReport): void {
   console.log(`Payment batch: ${report.ok ? 'OK' : 'PROBLEMS FOUND'}`);
-  console.log(`  attempts: ${report.attemptCount}`);
-  console.log(`  failed:   ${report.failedCount}`);
+  console.log(`  attempts: ${report.attemptCount} (${report.summary.okCount} ok, ${report.summary.failedCount} failed)`);
+  for (const total of report.summary.totals) {
+    console.log(
+      `  total ${total.network} ${total.asset}: ${total.totalAmount} base units across ` +
+      `${total.attemptCount} attempt(s) (${total.okCount} ok, ${total.failedCount} failed)`,
+    );
+  }
+  if (report.summary.unclassifiedCount > 0) {
+    console.log(`  unclassified: ${report.summary.unclassifiedCount} attempt(s) without a usable network, asset, and amount`);
+  }
   for (const f of report.findings) {
     console.log(`  [${f.severity}] ${f.code}${f.path ? ' (' + f.path + ')' : ''}: ${f.message}`);
   }
