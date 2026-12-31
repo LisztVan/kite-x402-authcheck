@@ -110,3 +110,18 @@ test('flow command returns JSON and exit 1 when the settlement amount misses the
   assert.equal(report.ok, false);
   assert.ok(report.findings.some((f: { code: string }) => f.code === 'SETTLEMENT_CHALLENGE_AMOUNT_MISMATCH'));
 });
+
+test('flow passes the expiring-soon threshold through to the payment check', async () => {
+  const payment = await signedPayment({ validBefore: NOW + 30 });
+  const input = {
+    challenge: challenge(KITE_TESTNET),
+    payment: payment.payload,
+    settlement: settlement(),
+  };
+  const warned = await inspectFlow(input, { now: NOW });
+  assert.equal(warned.ok, true, JSON.stringify(warned.payment.findings));
+  assert.ok(warned.payment.findings.some((f) => f.code === 'EXPIRING_SOON'));
+
+  const disabled = await inspectFlow(input, { now: NOW, expiringSoonSeconds: 0 });
+  assert.equal(disabled.payment.findings.some((f) => f.code === 'EXPIRING_SOON'), false);
+});

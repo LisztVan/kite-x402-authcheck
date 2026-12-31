@@ -28,6 +28,8 @@ export interface FlowInput {
 export interface FlowOptions {
   /** Unix seconds used for the payment validity-window check. Defaults to now. */
   now?: number;
+  /** EXPIRING_SOON threshold in seconds for the payment check. Defaults to 60; 0 disables. */
+  expiringSoonSeconds?: number;
   /** Which accepts[] entry of the challenge to inspect. */
   acceptIndex?: number;
 }
@@ -62,7 +64,7 @@ async function readChallenge(input: string | unknown, options: ChallengeOptions)
 
 async function readPayment(
   input: string | unknown,
-  options: { now?: number; requirements?: ChallengeReport['requirements'] },
+  options: { now?: number; expiringSoonSeconds?: number; requirements?: ChallengeReport['requirements'] },
 ): Promise<AuthorizationReport> {
   if (typeof input === 'string') {
     const obj = parseJsonObject(input);
@@ -102,6 +104,7 @@ export async function inspectFlow(input: FlowInput, options: FlowOptions = {}): 
   const challenge = await readChallenge(input.challenge, challengeOptions);
   const payment = await readPayment(input.payment, {
     ...(options.now !== undefined ? { now: options.now } : {}),
+    ...(options.expiringSoonSeconds !== undefined ? { expiringSoonSeconds: options.expiringSoonSeconds } : {}),
     ...(challenge.requirements ? { requirements: challenge.requirements } : {}),
   });
   const settlement = readSettlement(input.settlement, payment);

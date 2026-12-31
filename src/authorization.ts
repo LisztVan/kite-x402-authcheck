@@ -49,6 +49,11 @@ export interface AuthorizationReport {
 export interface AuthorizationOptions {
   /** Unix seconds used for the validity-window check. Defaults to now. */
   now?: number;
+  /**
+   * Warn EXPIRING_SOON when validBefore is this many seconds ahead or less.
+   * Defaults to 60; set 0 to disable the warning.
+   */
+  expiringSoonSeconds?: number;
   /** Challenge requirements to compare the authorization against. */
   requirements?: PaymentRequirements;
 }
@@ -180,6 +185,12 @@ export async function inspectAuthorizationObject(payload: unknown, options: Auth
   }
   if (validBefore !== undefined && validBefore <= now) {
     out.error('EXPIRED', `authorization expired at ${validBefore} (now ${now})`, authPath + '.validBefore');
+  } else if (validBefore !== undefined) {
+    const threshold = options.expiringSoonSeconds ?? 60;
+    const remaining = validBefore - now;
+    if (Number.isFinite(threshold) && threshold > 0 && remaining <= BigInt(Math.floor(threshold))) {
+      out.warning('EXPIRING_SOON', `authorization expires in ${remaining}s at ${validBefore} (now ${now}); settle promptly or re-sign`, authPath + '.validBefore');
+    }
   }
   if (validAfter !== undefined && validBefore !== undefined && validBefore <= validAfter) {
     out.error('EMPTY_VALIDITY_WINDOW', 'validBefore must be later than validAfter', authPath + '.validBefore');

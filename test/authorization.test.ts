@@ -112,3 +112,38 @@ test('a non-object payment extension value is a warning, not an error', async ()
   assert.equal(finding?.severity, 'warning');
   assert.equal(finding?.path, 'extensions.custom');
 });
+
+test('an authorization expiring within the default 60s threshold warns but stays ok', async () => {
+  const soon = await signedPayment({ validBefore: NOW + 30 });
+  const report = await inspectAuthorizationObject(soon.payload, { now: NOW });
+  assert.equal(report.ok, true, JSON.stringify(report.findings));
+  const finding = report.findings.find((f) => f.code === 'EXPIRING_SOON');
+  assert.ok(finding);
+  assert.equal(finding.severity, 'warning');
+  assert.match(finding.message, /expires in 30s/);
+});
+
+test('no EXPIRING_SOON beyond the threshold, at a custom threshold, or when disabled', async () => {
+  const later = await signedPayment({ validBefore: NOW + 3600 });
+  assert.equal(codes(await inspectAuthorizationObject(later.payload, { now: NOW })).includes('EXPIRING_SOON'), false);
+
+  const soon = await signedPayment({ validBefore: NOW + 30 });
+  assert.equal(
+    codes(await inspectAuthorizationObject(soon.payload, { now: NOW, expiringSoonSeconds: 10 })).includes('EXPIRING_SOON'),
+    false,
+  );
+  assert.ok(
+    codes(await inspectAuthorizationObject(soon.payload, { now: NOW, expiringSoonSeconds: 30 })).includes('EXPIRING_SOON'),
+  );
+  assert.equal(
+    codes(await inspectAuthorizationObject(soon.payload, { now: NOW, expiringSoonSeconds: 0 })).includes('EXPIRING_SOON'),
+    false,
+  );
+});
+
+test('an already-expired authorization reports EXPIRED, not EXPIRING_SOON', async () => {
+  const expired = await signedPayment({ validBefore: NOW - 1 });
+  const found = codes(await inspectAuthorizationObject(expired.payload, { now: NOW }));
+  assert.ok(found.includes('EXPIRED'));
+  assert.equal(found.includes('EXPIRING_SOON'), false);
+});

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 — 2026-12-31
+
+- Warn EXPIRING_SOON when an authorization's validBefore is within a configurable threshold (default 60 seconds), so a payment about to lapse is flagged before settlement instead of failing as EXPIRED.
+- Configure it with the expiringSoonSeconds option (0 disables), the flow option of the same name, or --expiring-soon on the payment and flow CLI commands.
+
 ## 0.7.0 — 2026-12-30
 
 - Add a batch summary: ok/failed counts plus per network+asset totals of the challenge amounts in base units.

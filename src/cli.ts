@@ -12,9 +12,9 @@ const USAGE = `kite-x402-authcheck — offline checks for Kite x402 challenges, 
 
 Usage:
   kite-x402-authcheck challenge <header|file|-> [--accept <index>] [--json]
-  kite-x402-authcheck payment <header|file|-> [--challenge <header|file|->] [--at <unix>] [--json]
+  kite-x402-authcheck payment <header|file|-> [--challenge <header|file|->] [--at <unix>] [--expiring-soon <seconds>] [--json]
   kite-x402-authcheck settlement <header|file|-> [--payment <header|file|->] [--json]
-  kite-x402-authcheck flow --challenge <header|file|-> --payment <header|file|-> --settlement <header|file|-> [--accept <index>] [--at <unix>] [--json]
+  kite-x402-authcheck flow --challenge <header|file|-> --payment <header|file|-> --settlement <header|file|-> [--accept <index>] [--at <unix>] [--expiring-soon <seconds>] [--json]
   kite-x402-authcheck batch <file|-> [--at <unix>] [--json]
   kite-x402-authcheck networks [--json]
 
@@ -39,11 +39,18 @@ function parseArgs(argv: string[]): Args {
       const [rawName, inline] = arg.slice(2).split('=', 2);
       const name = rawName ?? '';
       if (inline !== undefined) flags.set(name, inline);
-      else if ((name === 'accept' || name === 'challenge' || name === 'at' || name === 'payment' || name === 'settlement') && argv[i + 1] !== undefined) flags.set(name, argv[++i]!);
+      else if ((name === 'accept' || name === 'challenge' || name === 'at' || name === 'expiring-soon' || name === 'payment' || name === 'settlement') && argv[i + 1] !== undefined) flags.set(name, argv[++i]!);
       else flags.set(name, true);
     } else positional.push(arg);
   }
   return { command: positional.shift(), positional, flags };
+}
+
+function secondsFlag(args: Args, name: string): number | undefined | null {
+  const raw = args.flags.get(name);
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null;
+  return Number(raw);
 }
 
 function readInput(source: string): string {
@@ -249,6 +256,11 @@ export async function main(argv: string[]): Promise<number> {
       }
       now = Number(at);
     }
+    const expiringSoonSeconds = secondsFlag(args, 'expiring-soon');
+    if (expiringSoonSeconds === null) {
+      process.stderr.write('--expiring-soon must be a non-negative integer (seconds; 0 disables)\n');
+      return 2;
+    }
     const report = await inspectFlow(
       {
         challenge: readInput(challengeSource),
@@ -258,6 +270,7 @@ export async function main(argv: string[]): Promise<number> {
       {
         ...(acceptIndex !== undefined ? { acceptIndex } : {}),
         ...(now !== undefined ? { now } : {}),
+        ...(expiringSoonSeconds !== undefined ? { expiringSoonSeconds } : {}),
       },
     );
     if (json) console.log(JSON.stringify(report, null, 2));
@@ -349,7 +362,16 @@ export async function main(argv: string[]): Promise<number> {
     }
     now = Number(at);
   }
-  const options = { ...(requirements ? { requirements } : {}), ...(now !== undefined ? { now } : {}) };
+  const expiringSoonSeconds = secondsFlag(args, 'expiring-soon');
+  if (expiringSoonSeconds === null) {
+    process.stderr.write('--expiring-soon must be a non-negative integer (seconds; 0 disables)\n');
+    return 2;
+  }
+  const options = {
+    ...(requirements ? { requirements } : {}),
+    ...(now !== undefined ? { now } : {}),
+    ...(expiringSoonSeconds !== undefined ? { expiringSoonSeconds } : {}),
+  };
   const obj = asObject(text);
   const report = isPlainObject(obj) || obj !== undefined
     ? await inspectAuthorizationObject(obj, options)
