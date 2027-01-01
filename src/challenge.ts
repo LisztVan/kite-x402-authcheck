@@ -140,6 +140,23 @@ function checkResource(payload: Record<string, unknown>, out: Findings): void {
   }
 }
 
+function checkDuplicateAccepts(accepts: unknown[], out: Findings): void {
+  const seen = new Map<string, number>();
+  accepts.forEach((entry, index) => {
+    if (!isPlainObject(entry)) return;
+    const { network, asset, payTo, amount } = entry;
+    if (typeof network !== 'string' || typeof asset !== 'string' ||
+        typeof payTo !== 'string' || typeof amount !== 'string') return;
+    const key = [network.toLowerCase(), asset.toLowerCase(), payTo.toLowerCase(), amount].join('|');
+    const first = seen.get(key);
+    if (first === undefined) {
+      seen.set(key, index);
+    } else {
+      out.warning('DUPLICATE_ACCEPT', `accepts[${index}] duplicates accepts[${first}] (same network, asset, payTo and amount); payers cannot tell the options apart`, `accepts[${index}]`);
+    }
+  });
+}
+
 /** Inspects a decoded PAYMENT-REQUIRED (PaymentRequired) JSON object. */
 export function inspectChallengeObject(payload: unknown, options: ChallengeOptions = {}): ChallengeReport {
   const out = new Findings();
@@ -158,6 +175,7 @@ export function inspectChallengeObject(payload: unknown, options: ChallengeOptio
     out.error('NO_ACCEPTS', 'accepts must be a non-empty array', 'accepts');
     return { ok: false, findings: out.items, ...(typeof version === 'number' ? { x402Version: version } : {}) };
   }
+  checkDuplicateAccepts(accepts, out);
 
   let index = options.acceptIndex;
   if (index !== undefined) {

@@ -90,3 +90,31 @@ test('a non-object challenge extension value is a warning, not an error', () => 
   assert.equal(finding?.severity, 'warning');
   assert.equal(finding?.path, 'extensions.custom');
 });
+
+test('duplicate accepts options are a warning, not an error', () => {
+  const c = challenge(KITE_TESTNET);
+  c.accepts.push({ ...c.accepts[0] });
+  const report = inspectChallengeObject(c);
+  assert.equal(report.ok, true, JSON.stringify(report.findings));
+  const finding = report.findings.find((f) => f.code === 'DUPLICATE_ACCEPT');
+  assert.equal(finding?.severity, 'warning');
+  assert.equal(finding?.path, 'accepts[1]');
+});
+
+test('duplicate detection ignores address casing and flags every repeat', () => {
+  const c = challenge(KITE_TESTNET);
+  const upper = { ...c.accepts[0], asset: String(c.accepts[0].asset).toUpperCase().replace('0X', '0x'), payTo: String(c.accepts[0].payTo).toUpperCase().replace('0X', '0x') };
+  c.accepts.push(upper, { ...c.accepts[0] });
+  const dupes = inspectChallengeObject(c).findings.filter((f) => f.code === 'DUPLICATE_ACCEPT');
+  assert.deepEqual(dupes.map((f) => f.path), ['accepts[1]', 'accepts[2]']);
+});
+
+test('accepts differing in amount, payTo or network are not duplicates', () => {
+  const c = challenge(KITE_TESTNET);
+  c.accepts.push(
+    { ...c.accepts[0], amount: '2000' },
+    { ...c.accepts[0], payTo: '0x1111111111111111111111111111111111111111' },
+    { ...c.accepts[0], network: 'eip155:2366' },
+  );
+  assert.ok(!codes(inspectChallengeObject(c)).includes('DUPLICATE_ACCEPT'));
+});

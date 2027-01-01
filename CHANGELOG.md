@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 — 2027-01-01
+
+- Warn DUPLICATE_ACCEPT when two accepts[] options share the same network, asset, payTo and amount (address casing ignored), so redundant payment options are flagged instead of silently offered twice.
+
 ## 0.8.0 — 2026-12-31
 
 - Warn EXPIRING_SOON when an authorization's validBefore is within a configurable threshold (default 60 seconds), so a payment about to lapse is flagged before settlement instead of failing as EXPIRED.
