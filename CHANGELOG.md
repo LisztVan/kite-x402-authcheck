@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 — 2027-01-02
+
+- Complete the shipped fixtures: re-sign the example payments with a validity window to 2030 (the old ones had expired, so the README example reported EXPIRED), and add fixtures/settlement.txt and fixtures/batch.json so every CLI command has a working example.
+- Align the README example output with the actual CLI output and add shipped-fixture tests that fail if the fixtures expire or the documented output drifts again.
+
 ## 0.9.0 — 2027-01-01
 
 - Warn DUPLICATE_ACCEPT when two accepts[] options share the same network, asset, payTo and amount (address casing ignored), so redundant payment options are flagged instead of silently offered twice.

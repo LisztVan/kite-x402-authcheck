@@ -71,10 +71,23 @@ Payment authorization: PROBLEMS FOUND
   from:     0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
   to:       0x3333333333333333333333333333333333333333
   value:    1000000000000000 = 0.001 pieUSD
-  window:   0 .. 1798083060
-  nonce:    0xabab...abab
+  window:   0 .. 1893456000
+  nonce:    0xabababababababababababababababababababababababababababababababab
   signer:   0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
-  [error] RECIPIENT_MISMATCH (payload.authorization.to): authorization pays 0x3333...3333, but requirements payTo is 0x2222...2222
+  [error] RECIPIENT_MISMATCH (payload.authorization.to): authorization pays 0x3333333333333333333333333333333333333333, but requirements payTo is 0x2222222222222222222222222222222222222222
+  [warning] VALIDITY_EXCEEDS_TIMEOUT (payload.authorization.validBefore): validBefore is more than maxTimeoutSeconds (60s) ahead
+```
+
+The example authorizations stay valid until 2030 so the fixtures do not
+expire, which is why the `VALIDITY_EXCEEDS_TIMEOUT` warning appears; a real
+authorization should use a window close to the challenge timeout. The other
+shipped fixtures cover the remaining commands:
+
+```bash
+node dist/cli.js payment fixtures/payment.txt --challenge fixtures/challenge.txt   # OK, exit 0
+node dist/cli.js settlement fixtures/settlement.txt --payment fixtures/payment.txt
+node dist/cli.js flow --challenge fixtures/challenge.txt --payment fixtures/payment.txt --settlement fixtures/settlement.txt
+node dist/cli.js batch fixtures/batch.json
 ```
 
 ## Checks
